@@ -1,0 +1,108 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Enrollment Specialist model
+model EnrollmentSpecialist {
+  id                String   @id @default(cuid())
+  name              String
+  payType           String   @default("hourly") // 'hourly' or 'salary'
+  hourlyRate        Float?   // Used if payType is 'hourly'
+  monthlySalary     Float?   // Used if payType is 'salary'
+  hoursWorkedPerWeek Float   @default(40)
+  overheadPercent   Float    @default(0) // Optional overhead percentage
+  
+  // Performance metrics
+  contactsPerMonth  Int      @default(0)
+  enrollmentsPerMonth Int?   // Can be set directly or derived from contacts
+  conversionRate    Float?   // Override global conversion rate if set
+  
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  // Relations
+  scenarioSpecialists ScenarioSpecialist[]
+}
+
+// Global assumptions model (singleton pattern - only one record)
+model Assumptions {
+  id                    String   @id @default("default")
+  
+  // CCM Revenue
+  ccmFirstUnit          Float    @default(61.65)
+  ccmSecondUnit         Float    @default(47.15)
+  
+  // RPM Revenue
+  rpmFirstUnit          Float    @default(48.50)
+  rpmSecondUnit         Float    @default(38.64)
+  rpmSetupFee           Float    @default(19.65)
+  includeRpmSetup       Boolean  @default(true)
+  
+  // Retention
+  averageRetentionMonths Int     @default(6)
+  
+  // Conversion
+  defaultConversionRate Float    @default(8.0) // percentage
+  
+  // Program mix (percentages that should sum to 100)
+  ccmOnlyPercent        Float    @default(0)
+  rpmOnlyPercent        Float    @default(0)
+  bothProgramsPercent   Float    @default(100)
+  
+  // Planning horizon
+  planningHorizonMonths Int      @default(12)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+// Scenario model for comparison
+model Scenario {
+  id                    String   @id @default(cuid())
+  name                  String
+  description           String?
+  
+  // Scenario-specific overrides
+  conversionRateOverride Float?
+  retentionMonthsOverride Int?
+  includeRpmSetupOverride Boolean?
+  
+  isBaseline            Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relations
+  specialists           ScenarioSpecialist[]
+}
+
+// Junction table for scenario-specific specialist configurations
+model ScenarioSpecialist {
+  id                    String   @id @default(cuid())
+  
+  scenarioId            String
+  scenario              Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  
+  specialistId          String
+  specialist            EnrollmentSpecialist @relation(fields: [specialistId], references: [id], onDelete: Cascade)
+  
+  // Scenario-specific overrides for this specialist
+  contactsOverride      Int?
+  enrollmentsOverride   Int?
+  conversionRateOverride Float?
+  
+  isIncluded            Boolean  @default(true)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@unique([scenarioId, specialistId])
+}
